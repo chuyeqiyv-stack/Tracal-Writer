@@ -385,6 +385,12 @@ QPushButton#ViewChip:checked {
     color: $accent;
     font-weight: 600;
 }
+QPushButton#ViewChip[dropActive="true"] {
+    background: $selected_bg;
+    border: 1px solid $accent;
+    color: $accent;
+    font-weight: 600;
+}
 QPushButton#NameChip {
     background: $panel_alt;
     border: 1px solid transparent;
@@ -407,6 +413,8 @@ QPushButton#NameChip:checked {
 #SectionTitle { font-size: 11px; font-weight: 600; color: $subtext_strong; letter-spacing: 1px; }
 /* 设置分组卡片：圆角面板 + 细描边，替代原来的 1px 分隔线 */
 #SettingsSection { background: $panel_alt; border: 1px solid $border; border-radius: ${radius}px; }
+/* 设定页右侧仓库：同设置分组一样的圆角面板 */
+#SettingsWarehouse { background: $panel_alt; border: 1px solid $border; border-radius: ${radius}px; }
 #RowTitle { color: $text; }
 #SegContainer { background: $hover; border: none; border-radius: ${radius}px; }
 #SegButton {

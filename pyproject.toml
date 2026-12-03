@@ -1,0 +1,14 @@
+[tool.ruff]
+# 本地门禁基线：只检查已经在全仓库清零的规则。
+# 存量的 import 排序 / 现代写法等问题先不阻塞，新增代码由 ruff-strict.toml 严格检查。
+target-version = "py311"
+line-length = 100
+extend-exclude = ["build", "dist", ".ruff_cache", "__pycache__"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

@@ -19,7 +19,7 @@ from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app import config
-from app.single_instance import InstanceLock
+from app.single_instance import InstanceActivator, InstanceLock
 from app.storage import Storage
 
 startup_trace.mark("imports")
@@ -62,7 +62,28 @@ def main() -> int:
 
     # 同一数据目录只允许一个写入进程：两个窗口并存时，退出/自动保存的
     # 整份 library.json 回写会把另一进程刚保存的时间轴事件覆盖掉。
+    # 数据安全仍由 InstanceLock 负责；InstanceActivator 只负责让第二次启动
+    # 把已有窗口带到前台后安静退出，而不是弹“已在运行”就结束。
     lock = InstanceLock(config.DATA_DIR)
+    activator = InstanceActivator(config.DATA_DIR)
+    window_holder: dict = {}
+
+    def _bring_to_front() -> None:
+        """把主窗口从最小化/后台恢复到最前面；窗口还没建好就先挂起请求。"""
+        window = window_holder.get("window")
+        if window is None:
+            window_holder["pending_activate"] = True
+            return
+        window_holder["pending_activate"] = False
+        state = window.windowState()
+        if state & Qt.WindowMinimized:
+            window.setWindowState(state & ~Qt.WindowMinimized)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    activator.activated.connect(_bring_to_front)
+
     if not lock.acquire():
         if lock.failure == "unwritable":
             # v1.5.3：只读数据目录同样会让 tryLock 失败，不能误报成“已在运行”
@@ -75,7 +96,11 @@ def main() -> int:
                 "（或所在磁盘只读、空间已满）。\n\n"
                 "请检查该目录的权限，或在设置中更换到一个可写的数据目录后重试。",
             )
+        elif activator.notify_existing():
+            # 已有实例正在使用同一数据目录：把它的窗口唤到前台，本进程安静退出
+            return 0
         else:
+            # 唤起失败（例如运行中的是旧版本）时保留原来的提示，避免用户以为没反应
             pid = lock.holder_pid()
             QMessageBox.warning(
                 None,
@@ -88,6 +113,8 @@ def main() -> int:
             )
         return 1
     app.aboutToQuit.connect(lock.release)
+    # 第一个实例开始接收唤起请求；监听失败只意味着无法唤起，不影响正常使用
+    activator.listen()
     startup_trace.mark("lock")
 
     storage = Storage()
@@ -108,7 +135,14 @@ def main() -> int:
             # 放在莲花首帧之后，让动画先上屏
             from app.ui.main_window import MainWindow
 
-            boot.mark_ready(MainWindow(storage))
+            window = MainWindow(storage)
+            window_holder["window"] = window
+            boot.mark_ready(window)
+            # v1.9.3：重启后自动打开上次的作品并恢复光标 / 滚动位置
+            QTimer.singleShot(0, window.restore_last_session)
+            # 启动过程中又点了一次程序：窗口就绪后立刻置前
+            if window_holder.get("pending_activate"):
+                QTimer.singleShot(0, _bring_to_front)
 
         QTimer.singleShot(0, _build_main_window)
     else:
@@ -116,7 +150,12 @@ def main() -> int:
         from app.ui.main_window import MainWindow
 
         window = MainWindow(storage)
+        window_holder["window"] = window
         window.show()
+        # v1.9.3：重启后自动打开上次的作品并恢复光标 / 滚动位置
+        QTimer.singleShot(0, window.restore_last_session)
+        if window_holder.get("pending_activate"):
+            QTimer.singleShot(0, _bring_to_front)
 
     return app.exec()
 
